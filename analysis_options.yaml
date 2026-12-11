@@ -1,0 +1,11 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # window_manager / launch_at_startup 的 0.5.x 兼容接口（legacy.dart）
+    # 仍然可用且更简单，新版原生接口还在变动中。
+    deprecated_member_use: ignore
+  exclude:
+    - build/**
+    - android/**
+    - windows/**
