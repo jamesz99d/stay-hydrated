@@ -1,0 +1,98 @@
+name: 构建安装包
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # 在 GitHub 上发布一个 v 开头的 Release 后，自动构建并把安装包附到 Release 上。
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: 安装本地测试需要的系统库
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev pkg-config
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter build apk --release
+      - run: cp build/app/outputs/flutter-apk/app-release.apk stay-hydrated-android.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stay-hydrated-android
+          path: stay-hydrated-android.apk
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      # 现在的 Windows 运行器的 Git Bash 里没有 unzip，subosito/flutter-action
+      # 解压 SDK 会失败，所以直接 git clone 稳定版 Flutter。
+      - name: 安装 Flutter
+        shell: pwsh
+        run: |
+          git clone --depth 1 -b stable https://github.com/flutter/flutter.git C:\flutter
+          "C:\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - run: flutter --version
+      - run: flutter build windows --release
+      - name: 打包免安装版
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath stay-hydrated-windows.zip
+      - name: 生成安装程序（Inno Setup）
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$version" windows/installer/stay_hydrated.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item dist/stay-hydrated-setup.exe stay-hydrated-setup.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stay-hydrated-windows
+          path: |
+            stay-hydrated-setup.exe
+            stay-hydrated-windows.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            stay-hydrated-android.apk
+            stay-hydrated-setup.exe
+            stay-hydrated-windows.zip
