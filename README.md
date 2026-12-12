@@ -17,7 +17,7 @@
 - `stay-hydrated-windows`：里面有 `stay-hydrated-setup.exe`（安装程序，推荐）和免安装的 zip
 - `stay-hydrated-android`：解压得到 `.apk`，传到手机安装
 
-打一个 `v` 开头的 tag（比如 `v0.2.0`）会自动发布到 Releases。
+在 GitHub 上发布一个 `v` 开头的 Release（比如 `v0.2.0`），会自动构建并把安装包附到 Release 上。
 
 ## Windows 端怎么工作
 

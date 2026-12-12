@@ -3,8 +3,10 @@ name: 构建安装包
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
+  # 在 GitHub 上发布一个 v 开头的 Release 后，自动构建并把安装包附到 Release 上。
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
