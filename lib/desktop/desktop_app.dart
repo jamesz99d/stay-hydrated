@@ -366,7 +366,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
               child: Text(paused ? '恢复提醒' : '暂停 1 小时'),
             ),
             const Spacer(),
-            HyperlinkButton(onPressed: c.quit, child: const Text('退出')),
+            // 退出程序只放在托盘右键菜单里，这里只是保存并收起面板。
+            FilledButton(onPressed: c.saveAndClose, child: const Text('保存')),
           ]),
         ),
       ]),

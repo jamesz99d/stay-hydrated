@@ -31,6 +31,8 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.text('开机自动启动'), findsOneWidget);
+    expect(find.text('保存'), findsOneWidget);
+    expect(find.text('退出'), findsNothing, reason: '退出只在托盘菜单里');
   });
 
   testWidgets('每种提醒浮窗在 360×236 里排得下', (tester) async {

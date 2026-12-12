@@ -455,6 +455,14 @@ class DesktopController extends ChangeNotifier with WindowListener {
     });
   }
 
+  /// 面板右下角「保存」：立即写盘并收起面板，程序继续在托盘运行。
+  Future<void> saveAndClose() async {
+    _saveDebounce?.cancel();
+    await settings.save();
+    await skips.save();
+    await hidePanel();
+  }
+
   Future<void> setLaunchAtStartup(bool on) async {
     if (on) {
       await launchAtStartup.enable();
