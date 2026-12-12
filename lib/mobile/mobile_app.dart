@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../core/settings.dart';
 import '../core/skip_tracker.dart';
 import '../core/sleep_report.dart';
-import '../ui/report_view.dart';
-import '../ui/settings_page.dart';
-import '../ui/theme.dart';
+import 'report_view.dart';
+import 'settings_page.dart';
+import 'theme.dart';
 import 'mobile_scheduler.dart';
 import 'usage_channel.dart';
 

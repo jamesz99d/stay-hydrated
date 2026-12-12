@@ -72,14 +72,18 @@ class MobileScheduler {
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle;
 
-  /// 某一天里，从开始时间起每隔 interval 分钟的提醒时刻（不含开始时刻本身）。
+  /// 每天的提醒时刻：从打开总开关的时刻（[Settings.anchor]）起每隔 interval 分钟一次，
+  /// 去掉夜间免打扰（早睡目标 → 早上报告时间）里的时刻。
   static List<TimeOfDayMin> slots(Settings s, int interval) {
     final out = <TimeOfDayMin>[];
-    var end = s.activeEnd.minutes;
-    if (end <= s.activeStart.minutes) end += 24 * 60;
-    for (var m = s.activeStart.minutes + interval; m < end; m += interval) {
-      out.add(TimeOfDayMin(m % (24 * 60)));
+    if (interval <= 0) return out;
+    for (var k = 0; k * interval < 24 * 60; k++) {
+      final t = TimeOfDayMin((s.anchor.minutes + k * interval) % (24 * 60));
+      final asDate = DateTime(2000, 1, 1, t.hour, t.minute);
+      if (inDailyWindow(asDate, s.bedtimeTarget, s.morningReportTime)) continue;
+      out.add(t);
     }
+    out.sort((a, b) => a.minutes.compareTo(b.minutes));
     return out;
   }
 
@@ -142,7 +146,7 @@ class MobileScheduler {
     for (var i = 0; i < 100; i++) {
       await plugin.cancel(id: base + i);
     }
-    if (s.paused) return;
+    if (!s.enabled) return;
     final times = k == HabitKind.water ? waterSlots(s) : slots(s, s.walkIntervalMin);
     final (title, body) = _habitText(k, skips.isForced(k), s);
     final details = _habitDetails(k, skips, s.forceAfterSkips);
@@ -182,7 +186,7 @@ class MobileScheduler {
     for (var i = 0; i < 50; i++) {
       await plugin.cancel(id: _suppBase + i);
     }
-    if (s.paused) return;
+    if (!s.enabled) return;
     final mode = await _mode();
     for (var i = 0; i < s.supplements.length && i < 50; i++) {
       final sup = s.supplements[i];
@@ -201,6 +205,7 @@ class MobileScheduler {
 
   static Future<void> scheduleMorningReport(Settings s) async {
     await plugin.cancel(id: morningReportId);
+    if (!s.enabled) return;
     await plugin.zonedSchedule(
       id: morningReportId,
       scheduledDate: _next(s.morningReportTime),

@@ -59,13 +59,26 @@ jobs:
           "C:\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - run: flutter --version
       - run: flutter build windows --release
-      - name: 打包
+      - name: 打包免安装版
         shell: pwsh
         run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath stay-hydrated-windows.zip
+      - name: 生成安装程序（Inno Setup）
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$version" windows/installer/stay_hydrated.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item dist/stay-hydrated-setup.exe stay-hydrated-setup.exe
       - uses: actions/upload-artifact@v7
         with:
           name: stay-hydrated-windows
-          path: stay-hydrated-windows.zip
+          path: |
+            stay-hydrated-setup.exe
+            stay-hydrated-windows.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -79,4 +92,5 @@ jobs:
         with:
           files: |
             stay-hydrated-android.apk
+            stay-hydrated-setup.exe
             stay-hydrated-windows.zip

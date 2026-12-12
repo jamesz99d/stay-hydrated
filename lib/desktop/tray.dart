@@ -27,7 +27,7 @@ class AppTray {
       return m;
     }
 
-    item('打开设置 / 作息报告', c.openSettings);
+    item('打开面板', c.togglePanel);
     _pauseItem = item('暂停 1 小时', () {
       if (c.pausedUntil != null && DateTime.now().isBefore(c.pausedUntil!)) {
         c.resume();
@@ -41,7 +41,7 @@ class AppTray {
     icon.setContextMenu(menu);
     icon.setContextMenuTrigger(tray.ContextMenuTrigger.rightClicked);
     icon.addListener((e) {
-      if (e is tray.TrayIconClickedEvent) c.openSettings();
+      if (e is tray.TrayIconClickedEvent) c.togglePanel();
     });
     icon.setVisible(true);
 

@@ -6,7 +6,7 @@ import 'skip_tracker.dart';
 /// - 你在电脑前（键鼠空闲 < idleAwayMin）时，久坐和喝水计时累加；
 /// - 离开（空闲 ≥ idleAwayMin，或电脑睡眠/关机导致两次滴答间隔过长）时，
 ///   久坐计时清零（你已经起来过了），喝水计时暂停；
-/// - 只在设置的时间段内提醒。
+/// - 程序一打开就开始计时，没有「每天提醒时间段」；总开关关掉就完全不提醒。
 class DesktopEngine {
   DesktopEngine(this.settings);
 
@@ -19,8 +19,13 @@ class DesktopEngine {
   /// 临时暂停（托盘菜单「暂停 1 小时」）。
   DateTime? pausedUntil;
 
+  /// 全屏时选择了暂停；退出全屏自动恢复。
+  bool pausedForFullscreen = false;
+
   bool isPaused(DateTime now) =>
-      settings.paused || (pausedUntil != null && now.isBefore(pausedUntil!));
+      !settings.enabled ||
+      pausedForFullscreen ||
+      (pausedUntil != null && now.isBefore(pausedUntil!));
 
   /// 当前正在显示、等待回应的提醒，避免重复弹出。
   HabitKind? pending;
@@ -47,7 +52,7 @@ class DesktopEngine {
     sitting += dt;
     sinceWater += dt;
 
-    if (isPaused(now) || pending != null || !settings.isActiveAt(now)) {
+    if (isPaused(now) || pending != null) {
       return null;
     }
     // 走动优先：起来走的时候顺便喝水。

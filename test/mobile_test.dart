@@ -4,15 +4,24 @@ import 'package:stay_hydrated/mobile/mobile_scheduler.dart';
 import 'package:stay_hydrated/mobile/usage_channel.dart';
 
 void main() {
-  test('安卓提醒时刻：9:00-22:00 每 60 分钟喝水，和走动重合的去掉', () {
-    final s = Settings(waterIntervalMin: 60, walkIntervalMin: 45);
-    final water = MobileScheduler.waterSlots(s).map((t) => t.toString());
-    final walk = MobileScheduler.slots(s, 45).map((t) => t.toString());
-    expect(walk.first, '09:45');
+  test('安卓提醒时刻：从打开开关的时刻起按间隔，夜间不打扰，和走动重合的喝水去掉', () {
+    final s = Settings(
+      waterIntervalMin: 60,
+      walkIntervalMin: 45,
+      anchor: TimeOfDayMin.hm(9, 0),
+      bedtimeTarget: TimeOfDayMin.hm(23, 30),
+      morningReportTime: TimeOfDayMin.hm(8, 30),
+    );
+    final water = MobileScheduler.waterSlots(s).map((t) => t.toString()).toList();
+    final walk = MobileScheduler.slots(s, 45).map((t) => t.toString()).toList();
+    expect(walk.first, '09:00', reason: '每天从打开开关的时刻开始');
+    expect(walk, contains('09:45'));
     expect(walk, contains('12:00'));
-    expect(water.first, '10:00');
+    expect(water, contains('10:00'));
     expect(water, isNot(contains('12:00')), reason: '12:00 已有走动提醒');
-    expect(water.last, '20:00', reason: '21:00 也和走动重合');
+    expect(water, contains('23:00'));
+    expect(water, isNot(contains('00:00')), reason: '23:30–08:30 不打扰');
+    expect(water, isNot(contains('08:00')));
   });
 
   test('亮屏事件转成使用片段', () {

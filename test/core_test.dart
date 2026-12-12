@@ -83,9 +83,23 @@ void main() {
       expect(e.sitting, Duration.zero);
     });
 
-    test('时间段外不提醒', () {
+    test('没有时间段限制，深夜也照常计时', () {
       final e = DesktopEngine(Settings(waterIntervalMin: 999));
-      expect(run(e, DateTime(2026, 12, 11, 22, 10), 60), isNull);
+      expect(run(e, DateTime(2026, 12, 11, 23, 10), 45), HabitKind.walk);
+    });
+
+    test('总开关关闭时完全不提醒', () {
+      final e = DesktopEngine(Settings(enabled: false, waterIntervalMin: 30));
+      expect(run(e, day, 120), isNull);
+    });
+
+    test('全屏时选择暂停：不提醒，退出后恢复', () {
+      final e = DesktopEngine(Settings(waterIntervalMin: 999));
+      e.pausedForFullscreen = true;
+      expect(run(e, day, 60), isNull);
+      e.pausedForFullscreen = false;
+      expect(e.tick(day.add(const Duration(minutes: 61)), Duration.zero),
+          HabitKind.walk, reason: '玩了一小时，退出全屏后马上提醒走动');
     });
 
     test('保健品到点提醒、稍后、吃过后当天不再提醒', () {
@@ -155,15 +169,70 @@ void main() {
       expect(r.detail(), contains('连续早睡 2 天'));
     });
 
-    test('ActivityRecorder 合并相邻活跃时刻', () {
-      final spans = <ActiveSpan>[];
-      final r = ActivityRecorder(spans);
-      r.markActive(t(10, 22, 0));
-      r.markActive(t(10, 22, 5));
-      r.markActive(t(10, 22, 30));
-      expect(spans.length, 2);
-      expect(spans.first.end, t(10, 22, 5));
+    group('电脑端：按关机时间段判定早睡', () {
+      final s = Settings(
+          shutdownStart: TimeOfDayMin.hm(22, 30),
+          shutdownEnd: TimeOfDayMin.hm(23, 30),
+          minSleepMinutes: 450);
+
+      test('23:00 关、07:00 开 → 早睡', () {
+        final n = judgeShutdown(t(10, 23, 0), t(11, 7, 0), s)!;
+        expect(n.early, isTrue);
+        expect(n.wakeDate, DateTime(2026, 12, 11));
+      });
+
+      test('23:00 关、01:00 又开 → 不算', () {
+        final n = judgeShutdown(t(10, 23, 0), t(11, 1, 0), s)!;
+        expect(n.early, isFalse);
+      });
+
+      test('关机不在时间段内 → 不算', () {
+        final n = judgeShutdown(t(11, 0, 30), t(11, 9, 0), s)!;
+        expect(n.early, isFalse);
+        expect(n.wakeDate, DateTime(2026, 12, 11), reason: '凌晨关机仍归到同一晚');
+      });
+
+      test('隔的时间差一点不够 → 不算', () {
+        expect(judgeShutdown(t(10, 23, 0), t(11, 6, 20), s)!.early, isFalse);
+        expect(judgeShutdown(t(10, 23, 0), t(11, 6, 30), s)!.early, isTrue);
+      });
+
+      test('白天关机和睡觉无关', () {
+        expect(judgeShutdown(t(11, 12, 0), t(11, 14, 0), s), isNull);
+        expect(judgeShutdown(t(11, 19, 0), t(11, 20, 0), s), isNull,
+            reason: '晚上关一小时也不算一晚');
+      });
+
+      test('关了又开、再关：以最后一次为准', () {
+        final a = judgeShutdown(t(10, 23, 0), t(11, 1, 0), s)!;
+        final b = judgeShutdown(t(11, 1, 30), t(11, 8, 30), s)!;
+        final m = mergeNight(a, b);
+        expect(m.sleepAt, t(11, 1, 30));
+        expect(m.early, isFalse);
+      });
+
+      test('跨午夜的时间段', () {
+        final s2 = Settings(
+            shutdownStart: TimeOfDayMin.hm(23, 30),
+            shutdownEnd: TimeOfDayMin.hm(0, 30),
+            minSleepMinutes: 420);
+        expect(judgeShutdown(t(11, 0, 10), t(11, 7, 30), s2)!.early, isTrue);
+      });
+
+      test('报告文字说明原因', () {
+        final r = SleepReport(
+            [judgeShutdown(t(10, 23, 0), t(11, 1, 0), s)!],
+            TimeOfDayMin.hm(23, 30),
+            desktop: s);
+        expect(r.headline(), contains('间隔不到 7.5 小时'));
+        expect(r.streak, 0);
+      });
     });
+  });
+
+  test('旧版设置（paused）迁移到总开关', () {
+    expect(Settings.fromJson({'paused': true}).enabled, isFalse);
+    expect(Settings.fromJson({}).enabled, isTrue);
   });
 
   test('设置序列化往返', () {
@@ -174,5 +243,7 @@ void main() {
     expect(back.waterIntervalMin, 50);
     expect(back.supplements.single.name, '鱼油');
     expect(back.supplements.single.time, TimeOfDayMin.hm(20, 15));
+    expect(back.fullscreenMode, FullscreenMode.ask);
+    expect(back.minSleepMinutes, 450);
   });
 }

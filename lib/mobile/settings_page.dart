@@ -1,20 +1,19 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/settings.dart';
 
-/// 两端共用的设置界面。[extra] 放平台专属的设置项。
+/// 安卓端设置界面（Material 风格）。
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
     required this.initial,
     required this.onSave,
-    this.isDesktop = false,
     this.extra = const [],
   });
 
   final Settings initial;
   final Future<void> Function(Settings) onSave;
-  final bool isDesktop;
   final List<Widget> extra;
 
   @override
@@ -22,7 +21,7 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  late Settings s = Settings.fromJson(widget.initial.toJson());
+  late Settings s = widget.initial.copy();
   bool _dirty = false;
 
   void _set(VoidCallback f) => setState(() {
@@ -52,22 +51,22 @@ class _SettingsPageState extends State<SettingsPage> {
       );
 
   Widget _number(String label, int v, void Function(int) set,
-          {required int min, required int max, int step = 5, String unit = '分钟', String? hint}) =>
+          {required int min,
+          required int max,
+          int step = 5,
+          String unit = '分钟',
+          String? hint}) =>
       ListTile(
         title: Text(label),
         subtitle: hint == null ? null : Text(hint),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(
-            icon: const Icon(Icons.remove),
-            onPressed: v - step >= min ? () => _set(() => set(v - step)) : null,
-          ),
-          SizedBox(
-              width: 64, child: Text('$v $unit', textAlign: TextAlign.center)),
-          IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: v + step <= max ? () => _set(() => set(v + step)) : null,
-          ),
-        ]),
+        trailing: NumberField(
+          value: v,
+          min: min,
+          max: max,
+          step: step,
+          unit: unit,
+          onChanged: (x) => _set(() => set(x)),
+        ),
       );
 
   Future<void> _addSupplement() async {
@@ -93,14 +92,18 @@ class _SettingsPageState extends State<SettingsPage> {
     if (ok != true || name.text.trim().isEmpty) return;
     final t = await _pick(TimeOfDayMin.hm(9, 0));
     if (t == null) return;
-    _set(() => s.supplements = [...s.supplements, Supplement(name.text.trim(), t)]
-      ..sort((a, b) => a.time.minutes.compareTo(b.time.minutes)));
+    _set(() => s.supplements = [
+          ...s.supplements,
+          Supplement(name.text.trim(), t)
+        ]..sort((a, b) => a.time.minutes.compareTo(b.time.minutes)));
   }
 
   @override
   Widget build(BuildContext context) {
-    final header = Theme.of(context).textTheme.titleSmall?.copyWith(
-        color: Theme.of(context).colorScheme.primary);
+    final header = Theme.of(context)
+        .textTheme
+        .titleSmall
+        ?.copyWith(color: Theme.of(context).colorScheme.primary);
     Widget h(String t) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
         child: Text(t, style: header));
@@ -108,31 +111,28 @@ class _SettingsPageState extends State<SettingsPage> {
     return Scaffold(
       body: ListView(children: [
         SwitchListTile(
-          title: const Text('暂停所有提醒'),
-          value: s.paused,
-          onChanged: (v) => _set(() => s.paused = v),
+          title: const Text('提醒总开关'),
+          subtitle: Text(s.enabled
+              ? '从 ${s.anchor} 起按间隔提醒；${s.bedtimeTarget}–${s.morningReportTime} 夜间不打扰'
+              : '已关闭，不会有任何提醒'),
+          value: s.enabled,
+          onChanged: (v) => _set(() {
+            s.enabled = v;
+            if (v) {
+              // 打开的那一刻开始计时。
+              final now = DateTime.now();
+              s.anchor = TimeOfDayMin.hm(now.hour, now.minute);
+            }
+          }),
         ),
         h('喝水和走动'),
         _number('喝水间隔', s.waterIntervalMin, (v) => s.waterIntervalMin = v,
-            min: 15, max: 180,
-            hint: widget.isDesktop ? '只在你在电脑前时计时' : null),
-        _number(widget.isDesktop ? '连续坐多久提醒走动' : '走动提醒间隔',
-            s.walkIntervalMin, (v) => s.walkIntervalMin = v,
-            min: 15, max: 180),
-        _time('每天开始提醒', s.activeStart, (v) => s.activeStart = v),
-        _time('每天结束提醒', s.activeEnd, (v) => s.activeEnd = v),
+            min: 5, max: 600),
+        _number('走动提醒间隔', s.walkIntervalMin, (v) => s.walkIntervalMin = v,
+            min: 5, max: 600),
         _number('连续跳过几次后不可跳过', s.forceAfterSkips,
             (v) => s.forceAfterSkips = v,
             min: 1, max: 10, step: 1, unit: '次'),
-        if (widget.isDesktop) ...[
-          _number('键鼠多久不动算离开', s.idleAwayMin, (v) => s.idleAwayMin = v,
-              min: 2, max: 30, step: 1,
-              hint: '离开后久坐计时清零，喝水计时暂停'),
-          _number('强制走动至少多久', s.forcedWalkSeconds,
-              (v) => s.forcedWalkSeconds = v,
-              min: 30, max: 600, step: 30, unit: '秒',
-              hint: '不可跳过时，按钮要等这么久才能点'),
-        ],
         h('保健品'),
         for (final (i, sup) in s.supplements.indexed)
           ListTile(
@@ -141,8 +141,8 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: Text('每天 ${sup.time}'),
             trailing: IconButton(
               icon: const Icon(Icons.delete_outline),
-              onPressed: () => _set(() =>
-                  s.supplements = [...s.supplements]..removeAt(i)),
+              onPressed: () =>
+                  _set(() => s.supplements = [...s.supplements]..removeAt(i)),
             ),
             onTap: () async {
               final t = await _pick(sup.time);
@@ -159,10 +159,9 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         h('早睡'),
         _time('早睡目标', s.bedtimeTarget, (v) => s.bedtimeTarget = v,
-            hint: '在这之前睡算早睡，计入连续天数'),
-        if (!widget.isDesktop)
-          _time('早上推送作息报告', s.morningReportTime,
-              (v) => s.morningReportTime = v),
+            hint: '最后熄屏早于这个时间算早睡；之后到早上不再提醒'),
+        _time('早上推送作息报告', s.morningReportTime,
+            (v) => s.morningReportTime = v),
         ...widget.extra,
         const SizedBox(height: 96),
       ]),
@@ -180,5 +179,92 @@ class _SettingsPageState extends State<SettingsPage> {
             )
           : null,
     );
+  }
+}
+
+/// 可以直接输入数字、也能点 +/- 的分钟数输入框。
+class NumberField extends StatefulWidget {
+  const NumberField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.min,
+    required this.max,
+    this.step = 5,
+    this.unit = '分钟',
+  });
+
+  final int value;
+  final ValueChanged<int> onChanged;
+  final int min, max, step;
+  final String unit;
+
+  @override
+  State<NumberField> createState() => _NumberFieldState();
+}
+
+class _NumberFieldState extends State<NumberField> {
+  late final _c = TextEditingController(text: '${widget.value}');
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _commit();
+    });
+  }
+
+  @override
+  void didUpdateWidget(NumberField old) {
+    super.didUpdateWidget(old);
+    if (!_focus.hasFocus && _c.text != '${widget.value}') {
+      _c.text = '${widget.value}';
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _commit() {
+    final v = (int.tryParse(_c.text) ?? widget.value)
+        .clamp(widget.min, widget.max);
+    _c.text = '$v';
+    if (v != widget.value) widget.onChanged(v);
+  }
+
+  void _bump(int d) {
+    final v = (widget.value + d).clamp(widget.min, widget.max);
+    _c.text = '$v';
+    widget.onChanged(v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      IconButton(
+          icon: const Icon(Icons.remove),
+          onPressed: widget.value > widget.min ? () => _bump(-widget.step) : null),
+      SizedBox(
+        width: 56,
+        child: TextField(
+          controller: _c,
+          focusNode: _focus,
+          textAlign: TextAlign.center,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: const InputDecoration(isDense: true),
+          onSubmitted: (_) => _commit(),
+        ),
+      ),
+      Text(widget.unit),
+      IconButton(
+          icon: const Icon(Icons.add),
+          onPressed: widget.value < widget.max ? () => _bump(widget.step) : null),
+    ]);
   }
 }

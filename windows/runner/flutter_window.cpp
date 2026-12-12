@@ -27,11 +27,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  // 开机自启（带 --autostart 参数）时不显示窗口，只待在托盘里。
-  const bool autostart = wcsstr(::GetCommandLineW(), L"--autostart") != nullptr;
-  flutter_controller_->engine()->SetNextFrameCallback([this, autostart]() {
-    if (!autostart) this->Show();
-  });
+  // 窗口一开始不显示：它是托盘弹出面板，由 Dart 端决定何时、在哪儿显示。
 
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the
